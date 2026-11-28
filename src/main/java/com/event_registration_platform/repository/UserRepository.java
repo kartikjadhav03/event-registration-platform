@@ -1,4 +1,3 @@
-
 package com.event_registration_platform.repository;
 
 import com.event_registration_platform.entity.User;
@@ -14,9 +13,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByEmail(String email);
 
+    Optional<User> findByVerificationToken(String token);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM User u WHERE u.email = :email")
     Optional<User> findByEmailForUpdate(@Param("email") String email);
-
-    Optional<User> findByVerificationToken(String token);
 }

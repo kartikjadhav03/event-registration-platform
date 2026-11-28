@@ -44,3 +44,4 @@ build/
 application-local.properties
 application-secrets.properties
 application-*.local.properties
+README.backup.md

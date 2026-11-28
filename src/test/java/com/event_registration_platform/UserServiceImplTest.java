@@ -1,4 +1,3 @@
-
 package com.event_registration_platform;
 
 import com.event_registration_platform.dto.*;
@@ -63,6 +62,7 @@ class UserServiceImplTest {
         return user;
     }
 
+    // Same SHA-256 hashing approach used by UserServiceImpl.
     private String hashToken(String token) {
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256")
@@ -204,6 +204,28 @@ class UserServiceImplTest {
     }
 
     @Test
+    void verifyEmailWithNullExpiry() {
+        User user = createUser();
+
+        user.setVerified(false);
+        user.setVerificationToken("valid-token");
+        user.setVerificationTokenExpiry(null);
+
+        when(userRepository.findByVerificationToken("valid-token"))
+                .thenReturn(Optional.of(user));
+
+        RuntimeException exception = assertThrows(
+                RuntimeException.class,
+                () -> userService.verifyEmail("valid-token")
+        );
+
+        assertEquals("Token expired", exception.getMessage());
+
+        assertFalse(user.isVerified());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
     void loginUserSuccessfully() {
         User user = createUser();
 
@@ -231,6 +253,7 @@ class UserServiceImplTest {
         assertEquals("access-token", response.getAccessToken());
         assertEquals("new-refresh-token", response.getRefreshToken());
 
+        // Database must store the hash, not the original refresh token.
         assertEquals(
                 hashToken("new-refresh-token"),
                 user.getRefreshToken()
@@ -312,6 +335,7 @@ class UserServiceImplTest {
     void refreshAccessTokenSuccessfully() {
         User user = createUser();
 
+        // Simulate the hashed token already stored in the database.
         user.setRefreshToken(hashToken("old-refresh-token"));
 
         when(jwtUtil.isRefreshTokenValid("old-refresh-token"))
@@ -320,6 +344,7 @@ class UserServiceImplTest {
         when(jwtUtil.extractEmail("old-refresh-token"))
                 .thenReturn("kartik@gmail.com");
 
+        // The service now locks the user row during refresh rotation.
         when(userRepository.findByEmailForUpdate("kartik@gmail.com"))
                 .thenReturn(Optional.of(user));
 
@@ -338,6 +363,7 @@ class UserServiceImplTest {
         assertEquals("new-access-token", response.getAccessToken());
         assertEquals("new-refresh-token", response.getRefreshToken());
 
+        // Rotation must replace the old stored hash with the new hash.
         assertEquals(
                 hashToken("new-refresh-token"),
                 user.getRefreshToken()
@@ -364,6 +390,7 @@ class UserServiceImplTest {
     void refreshWithMismatchedToken() {
         User user = createUser();
 
+        // Stored hash belongs to a different token.
         user.setRefreshToken(hashToken("old-refresh-token"));
 
         when(jwtUtil.isRefreshTokenValid("different-token"))
@@ -387,6 +414,49 @@ class UserServiceImplTest {
 
         verify(userRepository, never()).save(any());
     }
+    @Test
+    void refreshWithOldTokenAfterRotationShouldFail() {
+        User user = createUser();
+
+        user.setRefreshToken(hashToken("old-refresh-token"));
+
+        when(jwtUtil.isRefreshTokenValid("old-refresh-token"))
+                .thenReturn(true);
+
+        when(jwtUtil.extractEmail("old-refresh-token"))
+                .thenReturn("kartik@gmail.com");
+
+        when(userRepository.findByEmailForUpdate("kartik@gmail.com"))
+                .thenReturn(Optional.of(user));
+
+        when(jwtUtil.generateToken("kartik@gmail.com", "ATTENDEE"))
+                .thenReturn("new-access-token");
+
+        when(jwtUtil.generateRefreshToken("kartik@gmail.com"))
+                .thenReturn("new-refresh-token");
+
+        when(userRepository.save(user)).thenReturn(user);
+
+        // First refresh succeeds and rotates the token.
+        userService.refreshAccessToken("old-refresh-token");
+
+        // Reusing the old token must fail.
+        RuntimeException exception = assertThrows(
+                RuntimeException.class,
+                () -> userService.refreshAccessToken("old-refresh-token")
+        );
+
+        assertEquals(
+                "Refresh token mismatch or already used",
+                exception.getMessage()
+        );
+
+        verify(userRepository, times(2))
+                .findByEmailForUpdate("kartik@gmail.com");
+
+        verify(userRepository, times(1)).save(user);
+    }
+
 
     @Test
     void refreshWhenUserDoesNotExist() {
@@ -404,6 +474,7 @@ class UserServiceImplTest {
                 () -> userService.refreshAccessToken("valid-token")
         );
 
+        // Generic response avoids revealing whether an account exists.
         assertEquals("Invalid refresh token", exception.getMessage());
     }
 
@@ -461,10 +532,10 @@ class UserServiceImplTest {
                 "reset-token", "NewPassword123"
         );
 
-        when(passwordResetService.getEmailByToken("reset-token"))
+        when(passwordResetService.consumeToken("reset-token"))
                 .thenReturn("kartik@gmail.com");
 
-        when(userRepository.findByEmail("kartik@gmail.com"))
+        when(userRepository.findByEmailForUpdate("kartik@gmail.com"))
                 .thenReturn(Optional.of(user));
 
         when(passwordEncoder.encode("NewPassword123"))
@@ -478,7 +549,7 @@ class UserServiceImplTest {
         assertEquals("new-encoded-password", user.getPassword());
         assertNull(user.getRefreshToken());
 
-        verify(passwordResetService).deleteToken("reset-token");
+        verify(passwordResetService).consumeToken("reset-token");
         verify(userRepository).save(user);
     }
 
@@ -488,7 +559,7 @@ class UserServiceImplTest {
                 "invalid-token", "NewPassword123"
         );
 
-        when(passwordResetService.getEmailByToken("invalid-token"))
+        when(passwordResetService.consumeToken("invalid-token"))
                 .thenReturn(null);
 
         RuntimeException exception = assertThrows(
@@ -500,6 +571,8 @@ class UserServiceImplTest {
                 "Invalid or expired token",
                 exception.getMessage()
         );
+
+        verify(userRepository, never()).save(any());
     }
 
     @Test
@@ -508,10 +581,10 @@ class UserServiceImplTest {
                 "reset-token", "NewPassword123"
         );
 
-        when(passwordResetService.getEmailByToken("reset-token"))
+        when(passwordResetService.consumeToken("reset-token"))
                 .thenReturn("unknown@gmail.com");
 
-        when(userRepository.findByEmail("unknown@gmail.com"))
+        when(userRepository.findByEmailForUpdate("unknown@gmail.com"))
                 .thenReturn(Optional.empty());
 
         RuntimeException exception = assertThrows(
@@ -519,7 +592,12 @@ class UserServiceImplTest {
                 () -> userService.resetPassword(request)
         );
 
-        assertEquals("User not found", exception.getMessage());
+        assertEquals(
+                "Invalid or expired token",
+                exception.getMessage()
+        );
+
+        verify(userRepository, never()).save(any());
     }
 
     @Test
@@ -602,6 +680,30 @@ class UserServiceImplTest {
         assertEquals("Kartik", response.getName());
         assertEquals("kartik@gmail.com", response.getEmail());
         assertEquals("ATTENDEE", response.getRole());
+    }
+    @Test
+    void refreshWithUnverifiedUser() {
+        User user = createUser();
+        user.setVerified(false);
+        user.setRefreshToken(hashToken("valid-token"));
+
+        when(jwtUtil.isRefreshTokenValid("valid-token"))
+                .thenReturn(true);
+
+        when(jwtUtil.extractEmail("valid-token"))
+                .thenReturn("kartik@gmail.com");
+
+        when(userRepository.findByEmailForUpdate("kartik@gmail.com"))
+                .thenReturn(Optional.of(user));
+
+        RuntimeException exception = assertThrows(
+                RuntimeException.class,
+                () -> userService.refreshAccessToken("valid-token")
+        );
+
+        assertEquals("Email is not verified", exception.getMessage());
+
+        verify(userRepository, never()).save(any());
     }
 
     @Test

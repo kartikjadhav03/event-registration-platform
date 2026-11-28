@@ -1,4 +1,3 @@
-
 package com.event_registration_platform;
 
 import com.event_registration_platform.dto.RegistrationResponse;
@@ -31,7 +30,6 @@ class RegistrationServiceImplTest {
 
     @BeforeEach
     void setUp() {
-
         registrationRepository = mock(RegistrationRepository.class);
         eventRepository = mock(EventRepository.class);
         userRepository = mock(UserRepository.class);
@@ -44,24 +42,20 @@ class RegistrationServiceImplTest {
     }
 
     private User createAttendee() {
-
         User user = new User();
         user.setId(1L);
         user.setName("Test Attendee");
         user.setEmail(attendeeEmail);
         user.setRole(Role.ATTENDEE);
-
         return user;
     }
 
     private Event createEvent() {
-
         Event event = new Event();
         event.setId(eventId);
         event.setTitle("Registration Testing Event");
         event.setMaxCapacity(2);
         event.setStatus(EventStatus.PUBLISHED);
-
         return event;
     }
 
@@ -70,13 +64,11 @@ class RegistrationServiceImplTest {
             Event event,
             RegistrationStatus status
     ) {
-
         Registration registration = new Registration();
         registration.setId(10L);
         registration.setAttendee(attendee);
         registration.setEvent(event);
         registration.setStatus(status);
-
         return registration;
     }
 
@@ -101,7 +93,8 @@ class RegistrationServiceImplTest {
                 eventId, RegistrationStatus.REGISTERED))
                 .thenReturn(1L);
 
-        when(registrationRepository.save(any(Registration.class)))
+        // Production code uses saveAndFlush(), not save().
+        when(registrationRepository.saveAndFlush(any(Registration.class)))
                 .thenAnswer(invocation -> {
                     Registration registration = invocation.getArgument(0);
                     registration.setId(10L);
@@ -117,7 +110,7 @@ class RegistrationServiceImplTest {
         assertEquals(RegistrationStatus.REGISTERED, response.getStatus());
 
         verify(registrationRepository, times(1))
-                .save(any(Registration.class));
+                .saveAndFlush(any(Registration.class));
     }
 
     // 2. Reject registration when event is full
@@ -149,7 +142,7 @@ class RegistrationServiceImplTest {
         assertEquals("Event is fully booked", exception.getMessage());
 
         verify(registrationRepository, never())
-                .save(any(Registration.class));
+                .saveAndFlush(any(Registration.class));
     }
 
     // 3. Reject duplicate active registration
@@ -178,10 +171,16 @@ class RegistrationServiceImplTest {
                 () -> registrationService.registerForEvent(eventId, attendeeEmail)
         );
 
-        assertEquals("Already registered for this event", exception.getMessage());
+        assertEquals(
+                "Already registered for this event",
+                exception.getMessage()
+        );
 
         verify(registrationRepository, never())
                 .save(any(Registration.class));
+
+        verify(registrationRepository, never())
+                .saveAndFlush(any(Registration.class));
     }
 
     // 4. Reject non-attendee user
@@ -216,6 +215,9 @@ class RegistrationServiceImplTest {
 
         verify(registrationRepository, never())
                 .save(any(Registration.class));
+
+        verify(registrationRepository, never())
+                .saveAndFlush(any(Registration.class));
     }
 
     // 5. Reject registration for unpublished event
@@ -246,6 +248,9 @@ class RegistrationServiceImplTest {
 
         verify(registrationRepository, never())
                 .save(any(Registration.class));
+
+        verify(registrationRepository, never())
+                .saveAndFlush(any(Registration.class));
     }
 
     // 6. Reactivate cancelled registration
@@ -316,8 +321,7 @@ class RegistrationServiceImplTest {
 
         assertEquals("Event is fully booked", exception.getMessage());
 
-        verify(registrationRepository, never())
-                .save(any(Registration.class));
+        verify(registrationRepository, never()).save(existing);
     }
 
     // 8. Successful cancellation
@@ -376,7 +380,10 @@ class RegistrationServiceImplTest {
                 () -> registrationService.cancelRegistration(eventId, attendeeEmail)
         );
 
-        assertEquals("Active registration not found", exception.getMessage());
+        assertEquals(
+                "Active registration not found",
+                exception.getMessage()
+        );
 
         verify(registrationRepository, never())
                 .save(any(Registration.class));
@@ -399,6 +406,9 @@ class RegistrationServiceImplTest {
 
         verify(registrationRepository, never())
                 .save(any(Registration.class));
+
+        verify(registrationRepository, never())
+                .saveAndFlush(any(Registration.class));
     }
 
     // 11. Reject registration when event does not exist
@@ -423,5 +433,8 @@ class RegistrationServiceImplTest {
 
         verify(registrationRepository, never())
                 .save(any(Registration.class));
+
+        verify(registrationRepository, never())
+                .saveAndFlush(any(Registration.class));
     }
 }

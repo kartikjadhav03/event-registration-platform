@@ -22,7 +22,7 @@ public class UserController {
         this.userService = userService;
     }
 
-    // Get logged-in user's profile
+
     @GetMapping("/me")
     public ResponseEntity<UserResponseDTO> getMyProfile(
             Authentication authentication) {
@@ -32,7 +32,7 @@ public class UserController {
         return ResponseEntity.ok(userService.getMyProfile(email));
     }
 
-    // Update logged-in user's profile
+
     @PutMapping("/me")
     public ResponseEntity<UserResponseDTO> updateMyProfile(
             @Valid @RequestBody UpdateProfileRequest request,
@@ -45,7 +45,7 @@ public class UserController {
         );
     }
 
-    // Admin: Get all users with Pagination
+
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Page<UserResponseDTO>> getAllUsers(
@@ -54,7 +54,7 @@ public class UserController {
         return ResponseEntity.ok(userService.getAllUsers(pageable));
     }
 
-    // Admin: Get user by ID
+
     @GetMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<UserResponseDTO> getUserById(

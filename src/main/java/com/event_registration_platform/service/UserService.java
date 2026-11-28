@@ -7,7 +7,7 @@ import org.springframework.data.domain.Pageable;
 
 public interface UserService {
 
-    // Authentication
+
     UserResponseDTO registerUser(RegisterRequest request);
 
     String verifyEmail(String token);
@@ -20,12 +20,11 @@ public interface UserService {
 
     String resetPassword(ResetPasswordRequest request);
 
-    // User Profile Management
+
     UserResponseDTO getMyProfile(String email);
 
     UserResponseDTO updateMyProfile(String email, String name);
 
-    // Admin User Management with Pagination
     Page<UserResponseDTO> getAllUsers(Pageable pageable);
 
     UserResponseDTO getUserById(Long id);

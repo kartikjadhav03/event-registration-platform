@@ -1,4 +1,3 @@
-
 package com.event_registration_platform.util;
 
 import io.jsonwebtoken.Claims;
@@ -9,6 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
 
 @Component
@@ -24,20 +24,22 @@ public class JwtUtil {
             604800000L; // 7 days
 
     private SecretKey getSigningKey() {
-        return Keys.hmacShaKeyFor(secret.getBytes());
+        return Keys.hmacShaKeyFor(
+                secret.getBytes(StandardCharsets.UTF_8)
+        );
     }
 
     // Generate Access Token
     public String generateToken(String email, String role) {
 
+        long now = System.currentTimeMillis();
+
         return Jwts.builder()
                 .subject(email)
                 .claim("role", role)
                 .claim("type", "ACCESS")
-                .issuedAt(new Date())
-                .expiration(new Date(
-                        System.currentTimeMillis() + expiration
-                ))
+                .issuedAt(new Date(now))
+                .expiration(new Date(now + expiration))
                 .signWith(getSigningKey())
                 .compact();
     }
@@ -45,14 +47,13 @@ public class JwtUtil {
     // Generate Refresh Token
     public String generateRefreshToken(String email) {
 
+        long now = System.currentTimeMillis();
+
         return Jwts.builder()
                 .subject(email)
                 .claim("type", "REFRESH")
-                .issuedAt(new Date())
-                .expiration(new Date(
-                        System.currentTimeMillis()
-                                + REFRESH_TOKEN_EXPIRATION
-                ))
+                .issuedAt(new Date(now))
+                .expiration(new Date(now + REFRESH_TOKEN_EXPIRATION))
                 .signWith(getSigningKey())
                 .compact();
     }
@@ -74,8 +75,7 @@ public class JwtUtil {
 
     // Extract Role
     public String extractRole(String token) {
-        return extractAllClaims(token)
-                .get("role", String.class);
+        return extractAllClaims(token).get("role", String.class);
     }
 
     // Check Access Token
@@ -84,7 +84,9 @@ public class JwtUtil {
         try {
             Claims claims = extractAllClaims(token);
 
-            return "ACCESS".equals(claims.get("type", String.class));
+            return "ACCESS".equals(
+                    claims.get("type", String.class)
+            ) && claims.getSubject() != null;
 
         } catch (Exception e) {
             return false;
@@ -97,16 +99,17 @@ public class JwtUtil {
         try {
             Claims claims = extractAllClaims(token);
 
-            return "REFRESH".equals(claims.get("type", String.class));
+            return "REFRESH".equals(
+                    claims.get("type", String.class)
+            ) && claims.getSubject() != null;
 
         } catch (Exception e) {
             return false;
         }
     }
 
-    // General Token Validation
-    public boolean isTokenValid(String token) {
 
+    public boolean isTokenValid(String token) {
         return isAccessTokenValid(token)
                 || isRefreshTokenValid(token);
     }

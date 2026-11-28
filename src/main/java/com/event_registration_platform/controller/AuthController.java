@@ -5,7 +5,6 @@ import com.event_registration_platform.service.UserService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
-
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -17,7 +16,9 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public UserResponseDTO register(@Valid @RequestBody RegisterRequest request) {
+    public UserResponseDTO register(
+            @Valid @RequestBody RegisterRequest request) {
+
         return userService.registerUser(request);
     }
 
@@ -27,21 +28,30 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public AuthResponse login(@Valid @RequestBody LoginRequest request) {
+    public AuthResponse login(
+            @Valid @RequestBody LoginRequest request) {
+
         return userService.loginUser(request);
     }
 
     @PostMapping("/refresh")
-    public AuthResponse refresh(@RequestParam String refreshToken) {
-        return userService.refreshAccessToken(refreshToken);
+    public AuthResponse refresh(
+            @Valid @RequestBody RefreshTokenRequest request) {
+
+        return userService.refreshAccessToken(request.getRefreshToken());
     }
+
     @PostMapping("/forgot-password")
-    public String forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+    public String forgotPassword(
+            @Valid @RequestBody ForgotPasswordRequest request) {
+
         return userService.forgotPassword(request);
     }
 
     @PostMapping("/reset-password")
-    public String resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+    public String resetPassword(
+            @Valid @RequestBody ResetPasswordRequest request) {
+
         return userService.resetPassword(request);
     }
 }

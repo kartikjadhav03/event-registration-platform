@@ -18,7 +18,6 @@ public class PasswordResetService {
     }
 
     public String generateResetToken(String email) {
-
         String token = UUID.randomUUID().toString();
 
         redisTemplate.opsForValue().set(
@@ -31,11 +30,7 @@ public class PasswordResetService {
         return token;
     }
 
-    public String getEmailByToken(String token) {
-        return redisTemplate.opsForValue().get(token);
-    }
-
-    public void deleteToken(String token) {
-        redisTemplate.delete(token);
+    public String consumeToken(String token) {
+        return redisTemplate.opsForValue().getAndDelete(token);
     }
 }

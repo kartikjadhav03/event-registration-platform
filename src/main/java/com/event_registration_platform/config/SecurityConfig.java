@@ -1,6 +1,7 @@
 
 package com.event_registration_platform.config;
 
+import com.event_registration_platform.config.JwtFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -35,7 +36,12 @@ public class SecurityConfig {
         http
                 .csrf(csrf -> csrf.disable())
 
-                // Return 401 when authentication is missing
+                .formLogin(form -> form.disable())
+
+                .httpBasic(basic -> basic.disable())
+
+                .logout(logout -> logout.disable())
+
                 .exceptionHandling(exception -> exception
                         .authenticationEntryPoint((request, response, authException) ->
                                 response.setStatus(
@@ -72,7 +78,7 @@ public class SecurityConfig {
                                 "/api/events/*"
                         ).permitAll()
 
-                        // All remaining APIs require authentication
+                        // Remaining APIs require authentication
                         .anyRequest().authenticated()
                 )
 

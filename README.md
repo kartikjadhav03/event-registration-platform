@@ -1,4 +1,3 @@
-
 # Event Registration Platform
 
 A backend REST API built with **Java 21 and Spring Boot** that allows users to discover events, organise events, and register for events. It includes JWT-based authentication, role-based authorization, email verification, password reset, and event registration management.
@@ -9,47 +8,46 @@ A backend REST API built with **Java 21 and Spring Boot** that allows users to d
 
 - User registration with input validation
 - Email verification
-- Login using email and password
-- JWT access tokens and refresh tokens
+- JWT-based authentication
+- Access and refresh token management
 - Refresh token rotation
 - Secure password hashing using BCrypt
 - Forgot password and reset password functionality
-- Stateless authentication using Spring Security
-- Role-based access control
+- Role-based authorization
+- Stateless Spring Security configuration
 
 ### User Management
 
-- View and update own profile
-- Admin can view all users
-- Admin can view individual users
-- Pagination for user listing
+- View authenticated user profile
+- Update user profile
+- Admin user listing with pagination
+- Role-based access control
 
 ### Event Management
 
-- Create events
-- View published events
-- View event details
-- View events created by the logged-in organiser
-- Update events
+- Create, update, and delete events
 - Publish and unpublish events
 - Cancel events
-- Soft-delete events
-- Admin can feature or unfeature events
-- Pagination and sorting for published events
+- Event lifecycle management
+- Event ownership validation
+- Admin override permissions
+- Event listing with pagination and sorting
+- Featured events
+- Soft deletion
 
 ### Event Registration
 
-- Attendees can register for published events
-- Attendees can cancel their registrations
-- Prevent duplicate active registrations
-- Enforce event capacity
-- Support reactivating a previously cancelled registration
+- Register for published events
+- Cancel registrations
+- Event capacity management
+- Duplicate registration prevention
+- Concurrent registration handling
+- Registration status management
 
 ### API Documentation
 
-- Swagger UI
+- Swagger UI integration
 - OpenAPI documentation
-- JWT Bearer authentication support in Swagger
 
 ## Tech Stack
 
@@ -57,50 +55,50 @@ A backend REST API built with **Java 21 and Spring Boot** that allows users to d
 |---|---|
 | Java 21 | Programming language |
 | Spring Boot 4.1.1 | Backend framework |
-| Spring Web MVC | REST APIs |
+| Spring Web MVC | REST API development |
 | Spring Security | Authentication and authorization |
 | Spring Data JPA | Database operations |
 | Hibernate | ORM |
 | MySQL | Relational database |
-| Redis | Redis integration |
-| Spring Mail | Email verification and password reset |
-| JJWT | JWT token generation and validation |
+| Redis | Token management |
+| JWT | Token-based authentication |
 | BCrypt | Password hashing |
+| Spring Mail | Email functionality |
+| Bean Validation | Request validation |
+| Lombok | Boilerplate reduction |
+| Springdoc OpenAPI | API documentation |
+| JUnit 5 | Unit and integration testing |
+| Mockito | Mocking dependencies |
+| H2 | Test database |
 | Maven | Build and dependency management |
-| Swagger / OpenAPI | API documentation |
-| JUnit and Mockito | Automated testing |
+| Docker | Containerization |
 
 ## User Roles
 
-| Role | Permissions |
-|---|---|
-| ADMIN | Manage users, manage events, feature events |
-| ORGANISER | Create and manage own events |
-| ATTENDEE | Browse events and register/cancel registrations |
+The application supports three roles:
 
-Access to protected endpoints is controlled by Spring Security and role-based authorization.
+- **ADMIN** – Manages users and has administrative access to events.
+- **ORGANISER** – Creates and manages owned events.
+- **ATTENDEE** – Browses published events and registers for them.
 
 ## Project Structure
 
 ```text
-src/main/java/com/event_registration_platform/
-├── config/
-│   ├── JwtFilter.java
-│   ├── OpenApiConfig.java
-│   ├── RedisConfig.java
-│   └── SecurityConfig.java
-├── controller/
-│   ├── AuthController.java
-│   ├── UserController.java
-│   ├── EventController.java
-│   ├── RegistrationController.java
-│   └── TestController.java
-├── dto/
-├── entity/
-├── exception/
-├── repository/
-├── service/
-└── util/
+src
+├── main
+│   ├── java/com/event_registration_platform
+│   │   ├── config
+│   │   ├── controller
+│   │   ├── dto
+│   │   ├── entity
+│   │   ├── exception
+│   │   ├── repository
+│   │   ├── service
+│   │   └── util
+│   └── resources
+│       └── application.properties
+└── test
+    └── java/com/event_registration_platform
 ```
 
 ## Prerequisites
@@ -109,7 +107,7 @@ Install the following before running the application:
 
 - Java 21 or later
 - MySQL
-- Redis (if using Redis-backed functionality)
+- Redis (required for Redis-backed functionality)
 - Git
 
 ## Getting Started
@@ -118,6 +116,7 @@ Install the following before running the application:
 
 ```bash
 git clone https://github.com/kartikjadhav03/event-registration-platform.git
+
 cd event-registration-platform
 ```
 
@@ -191,94 +190,76 @@ http://localhost:8080
 
 ## API Endpoints
 
-All endpoints use the `/api` base path.
-
 ### Authentication — `/api/auth`
 
-| Method | Endpoint | Description | Access |
-|---|---|---|---|
-| POST | `/api/auth/register` | Register a new user | Public |
-| GET | `/api/auth/verify?token={token}` | Verify email | Public |
-| POST | `/api/auth/login` | Login | Public |
-| POST | `/api/auth/refresh` | Refresh access token | Public |
-| POST | `/api/auth/forgot-password` | Request password reset | Public |
-| POST | `/api/auth/reset-password` | Reset password | Public |
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/register` | Register a new user |
+| GET | `/verify` | Verify email |
+| POST | `/login` | Authenticate user |
+| POST | `/refresh` | Refresh access token |
+| POST | `/forgot-password` | Request password reset |
+| POST | `/reset-password` | Reset password |
 
 ### User Management — `/api/users`
 
-| Method | Endpoint | Description | Access |
-|---|---|---|---|
-| GET | `/api/users/me` | Get own profile | Authenticated |
-| PUT | `/api/users/me` | Update own profile | Authenticated |
-| GET | `/api/users` | Get all users with pagination | ADMIN |
-| GET | `/api/users/{id}` | Get user by ID | ADMIN |
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/me` | Get current user profile |
+| PUT | `/me` | Update current user profile |
+| GET | `/` | Get users with pagination (Admin) |
 
 ### Event Management — `/api/events`
 
-| Method | Endpoint | Description | Access |
-|---|---|---|---|
-| POST | `/api/events` | Create event | ORGANISER / ADMIN |
-| GET | `/api/events` | Get published events | Public |
-| GET | `/api/events/{id}` | Get published event details | Public |
-| GET | `/api/events/my` | Get own events | ORGANISER / ADMIN |
-| PUT | `/api/events/{id}` | Update event | ORGANISER / ADMIN |
-| PATCH | `/api/events/{id}/publish` | Publish event | ORGANISER / ADMIN |
-| PATCH | `/api/events/{id}/unpublish` | Unpublish event | ORGANISER / ADMIN |
-| PATCH | `/api/events/{id}/cancel` | Cancel event | ORGANISER / ADMIN |
-| DELETE | `/api/events/{id}` | Soft-delete event | ORGANISER / ADMIN |
-| PATCH | `/api/events/{id}/feature` | Toggle featured status | ADMIN |
-
-Event listing supports pagination and sorting.
-
-Example:
-
-```http
-GET /api/events?page=0&size=10&sortBy=eventDate&direction=asc
-```
-
-Supported sort fields:
-
-- `eventDate`
-- `title`
-- `price`
-- `createdAt`
-
-Maximum page size: 100.
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/` | Get published events |
+| GET | `/{id}` | Get event details |
+| GET | `/my` | Get organiser's events |
+| POST | `/` | Create an event |
+| PUT | `/{id}` | Update an event |
+| DELETE | `/{id}` | Delete an event |
+| PATCH | `/{id}/publish` | Publish an event |
+| PATCH | `/{id}/unpublish` | Unpublish an event |
+| PATCH | `/{id}/cancel` | Cancel an event |
 
 ### Event Registration — `/api/events`
 
-| Method | Endpoint | Description | Access |
-|---|---|---|---|
-| POST | `/api/events/{eventId}/register` | Register for an event | ATTENDEE |
-| POST | `/api/events/{eventId}/cancel-registration` | Cancel registration | ATTENDEE |
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/{eventId}/registrations` | Register for an event |
+| DELETE | `/{eventId}/registrations` | Cancel registration |
 
 ## Authentication
 
-Protected endpoints require a JWT access token in the Authorization header.
+The application uses JWT-based authentication.
 
-Example:
+- Users authenticate using their email and password.
+- Successful login returns access and refresh tokens.
+- Protected endpoints require a valid access token.
+- Refresh tokens are stored securely using SHA-256 hashing.
+- Refresh token rotation is implemented.
+- Role-based authorization restricts access to protected operations.
 
-```http
-Authorization: Bearer YOUR_ACCESS_TOKEN
+Include the access token in the request header:
+
+```text
+Authorization: Bearer <access_token>
 ```
-
-Token expiration:
-
-| Token | Expiration |
-|---|---|
-| Access token | 15 minutes |
-| Refresh token | 7 days |
-
-Use the refresh endpoint with the refresh token in the request body to obtain refreshed authentication credentials.
 
 ## Swagger API Documentation
 
-After starting the application, open:
+After starting the application, access Swagger UI at:
 
-- Swagger UI: [Open Swagger UI](http://localhost:8080/swagger-ui/index.html)
-- OpenAPI JSON: [OpenAPI Documentation](http://localhost:8080/v3/api-docs)
+```text
+http://localhost:8080/swagger-ui/index.html
+```
 
-Swagger supports JWT Bearer authentication for testing protected endpoints.
+OpenAPI JSON documentation:
+
+```text
+http://localhost:8080/v3/api-docs
+```
 
 ## Configuration
 
@@ -304,8 +285,12 @@ The project includes automated tests for:
 - Application context startup
 - User service operations
 - JWT authentication filter
+- JWT utility operations
 - Event service operations
 - Event registration service operations
+- Password reset functionality
+- Security authorization
+- Concurrent event registration
 
 Run all tests using:
 
@@ -316,24 +301,39 @@ Run all tests using:
 Latest verified test result:
 
 ```text
-Tests run: 63
+Tests run: 77
 Failures: 0
 Errors: 0
 Skipped: 0
-
 BUILD SUCCESS
+```
+
+## Docker
+
+- Multi-stage Dockerfile using Java 21
+- Maven-based application build
+- Lightweight Java 21 JRE runtime image
+- `.dockerignore` to exclude unnecessary build files
+- Docker container startup and MySQL database connectivity verified
+- Docker Compose setup with MySQL 8.4 and Redis 7; application OpenAPI endpoint verified with HTTP 200
+- GitHub Actions CI configured to run Maven clean verify on pushes and pull requests
+
+Build the Docker image:
+
+```bash
+docker build -t event-registration-platform .
 ```
 
 ## Future Improvements
 
-- Docker and Docker Compose deployment
-- GitHub Actions CI pipeline
 - Production-specific configuration and deployment
 
 ## Author
 
 **Kartik Jadhav**
 
-[GitHub](https://github.com/kartikjadhav03) | [LinkedIn](https://www.linkedin.com/in/kartik-jadhav-22a0b2246/)
+GitHub: https://github.com/kartikjadhav03
+
+LinkedIn: https://www.linkedin.com/in/kartik-jadhav-22a0b2246/
 
 Java Backend Developer | Java | Spring Boot | REST APIs | MySQL

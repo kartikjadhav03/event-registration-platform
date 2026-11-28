@@ -11,3 +11,11 @@ public class EventRegistrationPlatformApplication {
 	}
 
 }
+//.git
+//		.idea
+//*.iml
+//target/
+//		.DS_Store
+//*.log
+//		.env
+//		.env.*

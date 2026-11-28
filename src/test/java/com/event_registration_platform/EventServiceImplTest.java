@@ -81,7 +81,7 @@ class EventServiceImplTest {
         return request;
     }
 
-    // 1. Create event successfully
+
 
     @Test
     void shouldCreateEventSuccessfully() {
@@ -109,7 +109,7 @@ class EventServiceImplTest {
         verify(eventRepository).save(any(Event.class));
     }
 
-    // 2. Reject creation when organiser does not exist
+
 
     @Test
     void shouldRejectCreationWhenOrganiserDoesNotExist() {
@@ -126,7 +126,7 @@ class EventServiceImplTest {
         verify(eventRepository, never()).save(any(Event.class));
     }
 
-    // 3. Get published event successfully
+
 
     @Test
     void shouldGetPublishedEventSuccessfully() {
@@ -144,7 +144,7 @@ class EventServiceImplTest {
         assertEquals("PUBLISHED", response.getStatus());
     }
 
-    // 4. Reject unpublished event
+
 
     @Test
     void shouldRejectGettingDraftEvent() {
@@ -161,7 +161,7 @@ class EventServiceImplTest {
         assertEquals("Published event not found", exception.getMessage());
     }
 
-    // 5. Get published events with pagination
+
 
     @Test
     void shouldGetAllPublishedEvents() {
@@ -198,7 +198,7 @@ class EventServiceImplTest {
                 responses.getContent().get(1).getTitle());
     }
 
-    // 6. Get organiser's events
+
 
     @Test
     void shouldGetOrganiserEvents() {
@@ -218,7 +218,7 @@ class EventServiceImplTest {
         assertEquals(eventId, responses.get(0).getId());
     }
 
-    // 7. Update draft event successfully
+
 
     @Test
     void shouldUpdateDraftEventSuccessfully() {
@@ -243,7 +243,7 @@ class EventServiceImplTest {
         assertEquals(new BigDecimal("599.00"), response.getPrice());
     }
 
-    // 8. Reject update of published event
+
 
     @Test
     void shouldRejectUpdatingPublishedEvent() {
@@ -269,7 +269,7 @@ class EventServiceImplTest {
         verify(eventRepository, never()).save(event);
     }
 
-    // 9. Publish draft event
+
 
     @Test
     void shouldPublishDraftEvent() {
@@ -291,7 +291,7 @@ class EventServiceImplTest {
         verify(eventRepository).save(event);
     }
 
-    // 10. Reject publishing an already published event
+
 
     @Test
     void shouldRejectPublishingAlreadyPublishedEvent() {
@@ -313,7 +313,7 @@ class EventServiceImplTest {
         assertEquals("Only DRAFT events can be published", exception.getMessage());
     }
 
-    // 11. Unpublish published event
+
 
     @Test
     void shouldUnpublishPublishedEvent() {
@@ -335,7 +335,7 @@ class EventServiceImplTest {
         assertEquals(EventStatus.DRAFT.name(), response.getStatus());
     }
 
-    // 12. Cancel event successfully
+
 
     @Test
     void shouldCancelEventSuccessfully() {
@@ -356,7 +356,7 @@ class EventServiceImplTest {
         assertEquals(EventStatus.CANCELLED.name(), response.getStatus());
     }
 
-    // 13. Reject cancellation of completed event
+
 
     @Test
     void shouldRejectCancellingCompletedEvent() {
@@ -381,7 +381,7 @@ class EventServiceImplTest {
         );
     }
 
-    // 14. Reject cancellation of already cancelled event
+
 
     @Test
     void shouldRejectCancellingAlreadyCancelledEvent() {
@@ -401,7 +401,7 @@ class EventServiceImplTest {
         );
     }
 
-    // 15. Soft delete event
+
 
     @Test
     void shouldSoftDeleteEvent() {
@@ -422,7 +422,7 @@ class EventServiceImplTest {
         verify(eventRepository).save(event);
     }
 
-    // 16. Toggle featured from false to true
+
 
     @Test
     void shouldEnableFeaturedEvent() {
@@ -438,7 +438,7 @@ class EventServiceImplTest {
         assertTrue(response.isFeatured());
     }
 
-    // 17. Toggle featured from true to false
+
 
     @Test
     void shouldDisableFeaturedEvent() {
@@ -455,7 +455,7 @@ class EventServiceImplTest {
         assertFalse(response.isFeatured());
     }
 
-    // 18. Reject modification by non-owner
+
 
     @Test
     void shouldRejectModificationByNonOwner() {
@@ -483,7 +483,7 @@ class EventServiceImplTest {
         verify(eventRepository, never()).save(event);
     }
 
-    // 19. Allow admin to modify another organiser's event
+
 
     @Test
     void shouldAllowAdminToModifyAnotherOrganisersEvent() {
@@ -512,7 +512,7 @@ class EventServiceImplTest {
         verify(eventRepository).save(event);
     }
 
-    // 20. Reject request when event does not exist
+
 
     @Test
     void shouldRejectWhenEventDoesNotExist() {
@@ -527,7 +527,7 @@ class EventServiceImplTest {
         assertEquals("Event not found", exception.getMessage());
     }
 
-    // 21. Reject getMyEvents when organiser does not exist
+
 
     @Test
     void shouldRejectGettingMyEventsWhenUserDoesNotExist() {

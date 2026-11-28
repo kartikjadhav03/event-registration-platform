@@ -23,7 +23,10 @@ public class JwtFilter extends OncePerRequestFilter {
     private final JwtUtil jwtUtil;
     private final UserRepository userRepository;
 
-    public JwtFilter(JwtUtil jwtUtil, UserRepository userRepository) {
+    public JwtFilter(
+            JwtUtil jwtUtil,
+            UserRepository userRepository
+    ) {
         this.jwtUtil = jwtUtil;
         this.userRepository = userRepository;
     }
@@ -45,27 +48,32 @@ public class JwtFilter extends OncePerRequestFilter {
 
                 String email = jwtUtil.extractEmail(token);
 
-                User user = userRepository.findByEmail(email)
-                        .orElse(null);
+                if (email != null && !email.isBlank()) {
 
-                if (user != null
-                        && user.isVerified()
-                        && user.getRole() != null) {
+                    User user = userRepository.findByEmail(email)
+                            .orElse(null);
 
-                    SimpleGrantedAuthority authority =
-                            new SimpleGrantedAuthority(
-                                    "ROLE_" + user.getRole().name()
-                            );
+                    if (user != null
+                            && user.isVerified()
+                            && user.getRole() != null) {
 
-                    UsernamePasswordAuthenticationToken authToken =
-                            new UsernamePasswordAuthenticationToken(
-                                    user.getEmail(),
-                                    null,
-                                    List.of(authority)
-                            );
+                        String currentRole = user.getRole().name();
 
-                    SecurityContextHolder.getContext()
-                            .setAuthentication(authToken);
+                        SimpleGrantedAuthority authority =
+                                new SimpleGrantedAuthority(
+                                        "ROLE_" + currentRole
+                                );
+
+                        UsernamePasswordAuthenticationToken authToken =
+                                new UsernamePasswordAuthenticationToken(
+                                        user.getEmail(),
+                                        null,
+                                        List.of(authority)
+                                );
+
+                        SecurityContextHolder.getContext()
+                                .setAuthentication(authToken);
+                    }
                 }
             }
         }
