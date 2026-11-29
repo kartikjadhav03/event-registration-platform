@@ -1,15 +1,16 @@
+
 package com.event_registration_platform.util;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
-
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.UUID;
 
 @Component
 public class JwtUtil {
@@ -31,7 +32,6 @@ public class JwtUtil {
 
     // Generate Access Token
     public String generateToken(String email, String role) {
-
         long now = System.currentTimeMillis();
 
         return Jwts.builder()
@@ -46,10 +46,10 @@ public class JwtUtil {
 
     // Generate Refresh Token
     public String generateRefreshToken(String email) {
-
         long now = System.currentTimeMillis();
 
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .subject(email)
                 .claim("type", "REFRESH")
                 .issuedAt(new Date(now))
@@ -60,7 +60,6 @@ public class JwtUtil {
 
     // Extract all claims
     private Claims extractAllClaims(String token) {
-
         return Jwts.parser()
                 .verifyWith(getSigningKey())
                 .build()
@@ -78,9 +77,18 @@ public class JwtUtil {
         return extractAllClaims(token).get("role", String.class);
     }
 
+    // Extract JWT ID
+    public String extractTokenId(String token) {
+        return extractAllClaims(token).getId();
+    }
+
+    // Extract Refresh Token Expiry
+    public Date extractExpiration(String token) {
+        return extractAllClaims(token).getExpiration();
+    }
+
     // Check Access Token
     public boolean isAccessTokenValid(String token) {
-
         try {
             Claims claims = extractAllClaims(token);
 
@@ -95,19 +103,19 @@ public class JwtUtil {
 
     // Check Refresh Token
     public boolean isRefreshTokenValid(String token) {
-
         try {
             Claims claims = extractAllClaims(token);
 
             return "REFRESH".equals(
                     claims.get("type", String.class)
-            ) && claims.getSubject() != null;
+            )
+                    && claims.getSubject() != null
+                    && claims.getId() != null;
 
         } catch (Exception e) {
             return false;
         }
     }
-
 
     public boolean isTokenValid(String token) {
         return isAccessTokenValid(token)

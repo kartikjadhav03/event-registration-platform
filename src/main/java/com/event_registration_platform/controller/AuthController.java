@@ -1,8 +1,11 @@
+
 package com.event_registration_platform.controller;
 
 import com.event_registration_platform.dto.*;
 import com.event_registration_platform.service.UserService;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -39,6 +42,20 @@ public class AuthController {
             @Valid @RequestBody RefreshTokenRequest request) {
 
         return userService.refreshAccessToken(request.getRefreshToken());
+    }
+
+    @PostMapping("/logout")
+    public String logout(
+            @Valid @RequestBody RefreshTokenRequest request) {
+
+        return userService.logout(request.getRefreshToken());
+    }
+
+    @PostMapping("/logout-all")
+    @PreAuthorize("isAuthenticated()")
+    public String logoutAll(Authentication authentication) {
+
+        return userService.logoutAll(authentication.getName());
     }
 
     @PostMapping("/forgot-password")

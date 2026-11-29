@@ -1,14 +1,18 @@
+
 package com.event_registration_platform;
 
 import com.event_registration_platform.dto.*;
+import com.event_registration_platform.entity.RefreshToken;
 import com.event_registration_platform.entity.Role;
 import com.event_registration_platform.entity.User;
+import com.event_registration_platform.repository.RefreshTokenRepository;
 import com.event_registration_platform.repository.UserRepository;
 import com.event_registration_platform.service.*;
 import com.event_registration_platform.util.JwtUtil;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -20,8 +24,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.time.LocalDateTime;
+import java.util.Date;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 
@@ -34,6 +39,9 @@ class UserServiceImplTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private RefreshTokenRepository refreshTokenRepository;
 
     @Mock
     private PasswordEncoder passwordEncoder;
@@ -58,11 +66,9 @@ class UserServiceImplTest {
         user.setPassword("encoded-password");
         user.setRole(Role.ATTENDEE);
         user.setVerified(true);
-        user.setRefreshToken("old-refresh-token");
         return user;
     }
 
-    // Same SHA-256 hashing approach used by UserServiceImpl.
     private String hashToken(String token) {
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256")
@@ -73,6 +79,43 @@ class UserServiceImplTest {
             throw new IllegalStateException(e);
         }
     }
+
+    private void stubTokenGeneration(
+            String email,
+            String accessToken,
+            String refreshToken) {
+
+        when(jwtUtil.generateToken(email, "ATTENDEE"))
+                .thenReturn(accessToken);
+
+        when(jwtUtil.generateRefreshToken(email))
+                .thenReturn(refreshToken);
+
+        when(jwtUtil.extractExpiration(refreshToken))
+                .thenReturn(Date.from(
+                        java.time.Instant.now().plusSeconds(604800)
+                ));
+    }
+
+    private RefreshToken createRefreshSession(
+            User user,
+            String token,
+            boolean revoked) {
+
+        RefreshToken session = new RefreshToken();
+        session.setId(1L);
+        session.setUser(user);
+        session.setTokenHash(hashToken(token));
+        session.setCreatedAt(LocalDateTime.now());
+        session.setExpiresAt(LocalDateTime.now().plusDays(7));
+        session.setRevoked(revoked);
+
+        return session;
+    }
+
+    // ---------------------------------------------------------
+    // REGISTRATION TESTS
+    // ---------------------------------------------------------
 
     @Test
     void registerUserSuccessfully() {
@@ -148,6 +191,10 @@ class UserServiceImplTest {
         verifyNoInteractions(emailService);
     }
 
+    // ---------------------------------------------------------
+    // EMAIL VERIFICATION TESTS
+    // ---------------------------------------------------------
+
     @Test
     void verifyEmailSuccessfully() {
         User user = createUser();
@@ -206,7 +253,6 @@ class UserServiceImplTest {
     @Test
     void verifyEmailWithNullExpiry() {
         User user = createUser();
-
         user.setVerified(false);
         user.setVerificationToken("valid-token");
         user.setVerificationTokenExpiry(null);
@@ -220,13 +266,64 @@ class UserServiceImplTest {
         );
 
         assertEquals("Token expired", exception.getMessage());
-
         assertFalse(user.isVerified());
+
+        verify(userRepository, never()).save(any());
+    }
+
+    // ---------------------------------------------------------
+    // LOGIN TESTS
+    // ---------------------------------------------------------
+
+    @Test
+    void loginUserSuccessfully() {
+        User user = createUser();
+
+        LoginRequest request = new LoginRequest(
+                "kartik@gmail.com", "Password123"
+        );
+
+        when(userRepository.findByEmail(request.getEmail()))
+                .thenReturn(Optional.of(user));
+
+        when(passwordEncoder.matches(
+                "Password123", "encoded-password"
+        )).thenReturn(true);
+
+        stubTokenGeneration(
+                "kartik@gmail.com",
+                "access-token",
+                "new-refresh-token"
+        );
+
+        AuthResponse response = userService.loginUser(request);
+
+        assertEquals("access-token", response.getAccessToken());
+        assertEquals("new-refresh-token", response.getRefreshToken());
+
+        ArgumentCaptor<RefreshToken> captor =
+                ArgumentCaptor.forClass(RefreshToken.class);
+
+        verify(refreshTokenRepository).save(captor.capture());
+
+        RefreshToken savedSession = captor.getValue();
+
+        assertEquals(user, savedSession.getUser());
+        assertEquals(
+                hashToken("new-refresh-token"),
+                savedSession.getTokenHash()
+        );
+        assertFalse(savedSession.isRevoked());
+        assertNotNull(savedSession.getCreatedAt());
+        assertTrue(savedSession.getExpiresAt().isAfter(
+                LocalDateTime.now()
+        ));
+
         verify(userRepository, never()).save(any());
     }
 
     @Test
-    void loginUserSuccessfully() {
+    void loginCreatesSeparateSessionsForMultipleDevices() {
         User user = createUser();
 
         LoginRequest request = new LoginRequest(
@@ -244,24 +341,39 @@ class UserServiceImplTest {
                 .thenReturn("access-token");
 
         when(jwtUtil.generateRefreshToken("kartik@gmail.com"))
-                .thenReturn("new-refresh-token");
+                .thenReturn("device-one-token", "device-two-token");
 
-        when(userRepository.save(user)).thenReturn(user);
+        when(jwtUtil.extractExpiration("device-one-token"))
+                .thenReturn(Date.from(
+                        java.time.Instant.now().plusSeconds(604800)
+                ));
 
-        AuthResponse response = userService.loginUser(request);
+        when(jwtUtil.extractExpiration("device-two-token"))
+                .thenReturn(Date.from(
+                        java.time.Instant.now().plusSeconds(604800)
+                ));
 
-        assertEquals("access-token", response.getAccessToken());
-        assertEquals("new-refresh-token", response.getRefreshToken());
+        AuthResponse firstResponse = userService.loginUser(request);
+        AuthResponse secondResponse = userService.loginUser(request);
 
-        // Database must store the hash, not the original refresh token.
-        assertEquals(
-                hashToken("new-refresh-token"),
-                user.getRefreshToken()
+        assertEquals("device-one-token", firstResponse.getRefreshToken());
+        assertEquals("device-two-token", secondResponse.getRefreshToken());
+
+        ArgumentCaptor<RefreshToken> captor =
+                ArgumentCaptor.forClass(RefreshToken.class);
+
+        verify(refreshTokenRepository, times(2)).save(captor.capture());
+
+        List<RefreshToken> sessions = captor.getAllValues();
+
+        assertEquals(2, sessions.size());
+        assertNotEquals(
+                sessions.get(0).getTokenHash(),
+                sessions.get(1).getTokenHash()
         );
 
-        assertNotEquals("new-refresh-token", user.getRefreshToken());
-
-        verify(userRepository).save(user);
+        assertFalse(sessions.get(0).isRevoked());
+        assertFalse(sessions.get(1).isRevoked());
     }
 
     @Test
@@ -329,14 +441,46 @@ class UserServiceImplTest {
                 "Please verify your email first",
                 exception.getMessage()
         );
+
+        verifyNoInteractions(refreshTokenRepository);
     }
+
+    @Test
+    void loginWithNullRole() {
+        User user = createUser();
+        user.setRole(null);
+
+        LoginRequest request = new LoginRequest(
+                "kartik@gmail.com", "Password123"
+        );
+
+        when(userRepository.findByEmail(request.getEmail()))
+                .thenReturn(Optional.of(user));
+
+        when(passwordEncoder.matches(
+                "Password123", "encoded-password"
+        )).thenReturn(true);
+
+        RuntimeException exception = assertThrows(
+                RuntimeException.class,
+                () -> userService.loginUser(request)
+        );
+
+        assertEquals("User role is not configured", exception.getMessage());
+        verifyNoInteractions(refreshTokenRepository);
+    }
+
+    // ---------------------------------------------------------
+    // REFRESH TOKEN TESTS
+    // ---------------------------------------------------------
 
     @Test
     void refreshAccessTokenSuccessfully() {
         User user = createUser();
 
-        // Simulate the hashed token already stored in the database.
-        user.setRefreshToken(hashToken("old-refresh-token"));
+        RefreshToken oldSession = createRefreshSession(
+                user, "old-refresh-token", false
+        );
 
         when(jwtUtil.isRefreshTokenValid("old-refresh-token"))
                 .thenReturn(true);
@@ -344,17 +488,15 @@ class UserServiceImplTest {
         when(jwtUtil.extractEmail("old-refresh-token"))
                 .thenReturn("kartik@gmail.com");
 
-        // The service now locks the user row during refresh rotation.
-        when(userRepository.findByEmailForUpdate("kartik@gmail.com"))
-                .thenReturn(Optional.of(user));
+        when(refreshTokenRepository.findByTokenHashForUpdate(
+                hashToken("old-refresh-token")
+        )).thenReturn(Optional.of(oldSession));
 
-        when(jwtUtil.generateToken("kartik@gmail.com", "ATTENDEE"))
-                .thenReturn("new-access-token");
-
-        when(jwtUtil.generateRefreshToken("kartik@gmail.com"))
-                .thenReturn("new-refresh-token");
-
-        when(userRepository.save(user)).thenReturn(user);
+        stubTokenGeneration(
+                "kartik@gmail.com",
+                "new-access-token",
+                "new-refresh-token"
+        );
 
         AuthResponse response = userService.refreshAccessToken(
                 "old-refresh-token"
@@ -363,14 +505,23 @@ class UserServiceImplTest {
         assertEquals("new-access-token", response.getAccessToken());
         assertEquals("new-refresh-token", response.getRefreshToken());
 
-        // Rotation must replace the old stored hash with the new hash.
+        assertTrue(oldSession.isRevoked());
+
+        verify(refreshTokenRepository).save(oldSession);
+
+        ArgumentCaptor<RefreshToken> captor =
+                ArgumentCaptor.forClass(RefreshToken.class);
+
+        verify(refreshTokenRepository, times(2)).save(captor.capture());
+
+        RefreshToken newSession = captor.getAllValues().get(1);
+
+        assertEquals(user, newSession.getUser());
         assertEquals(
                 hashToken("new-refresh-token"),
-                user.getRefreshToken()
+                newSession.getTokenHash()
         );
-
-        verify(userRepository).findByEmailForUpdate("kartik@gmail.com");
-        verify(userRepository).save(user);
+        assertFalse(newSession.isRevoked());
     }
 
     @Test
@@ -384,41 +535,119 @@ class UserServiceImplTest {
         );
 
         assertEquals("Invalid refresh token", exception.getMessage());
+
+        verifyNoInteractions(refreshTokenRepository);
     }
 
     @Test
-    void refreshWithMismatchedToken() {
-        User user = createUser();
-
-        // Stored hash belongs to a different token.
-        user.setRefreshToken(hashToken("old-refresh-token"));
-
-        when(jwtUtil.isRefreshTokenValid("different-token"))
+    void refreshWithTokenNotPresentInDatabase() {
+        when(jwtUtil.isRefreshTokenValid("valid-token"))
                 .thenReturn(true);
 
-        when(jwtUtil.extractEmail("different-token"))
-                .thenReturn("kartik@gmail.com");
-
-        when(userRepository.findByEmailForUpdate("kartik@gmail.com"))
-                .thenReturn(Optional.of(user));
+        when(refreshTokenRepository.findByTokenHashForUpdate(
+                hashToken("valid-token")
+        )).thenReturn(Optional.empty());
 
         RuntimeException exception = assertThrows(
                 RuntimeException.class,
-                () -> userService.refreshAccessToken("different-token")
+                () -> userService.refreshAccessToken("valid-token")
+        );
+
+        assertEquals("Invalid refresh token", exception.getMessage());
+    }
+
+    @Test
+    void refreshWithRevokedToken() {
+        User user = createUser();
+
+        RefreshToken session = createRefreshSession(
+                user, "revoked-token", true
+        );
+
+        when(jwtUtil.isRefreshTokenValid("revoked-token"))
+                .thenReturn(true);
+
+        when(refreshTokenRepository.findByTokenHashForUpdate(
+                hashToken("revoked-token")
+        )).thenReturn(Optional.of(session));
+
+        RuntimeException exception = assertThrows(
+                RuntimeException.class,
+                () -> userService.refreshAccessToken("revoked-token")
         );
 
         assertEquals(
-                "Refresh token mismatch or already used",
+                "Refresh token expired, revoked or already used",
                 exception.getMessage()
         );
 
-        verify(userRepository, never()).save(any());
+        verify(jwtUtil, never()).generateToken(anyString(), anyString());
     }
+
+    @Test
+    void refreshWithExpiredSession() {
+        User user = createUser();
+
+        RefreshToken session = createRefreshSession(
+                user, "expired-token", false
+        );
+
+        session.setExpiresAt(LocalDateTime.now().minusMinutes(1));
+
+        when(jwtUtil.isRefreshTokenValid("expired-token"))
+                .thenReturn(true);
+
+        when(refreshTokenRepository.findByTokenHashForUpdate(
+                hashToken("expired-token")
+        )).thenReturn(Optional.of(session));
+
+        RuntimeException exception = assertThrows(
+                RuntimeException.class,
+                () -> userService.refreshAccessToken("expired-token")
+        );
+
+        assertEquals(
+                "Refresh token expired, revoked or already used",
+                exception.getMessage()
+        );
+    }
+
+    @Test
+    void refreshWithMismatchedEmail() {
+        User user = createUser();
+
+        RefreshToken session = createRefreshSession(
+                user, "valid-token", false
+        );
+
+        when(jwtUtil.isRefreshTokenValid("valid-token"))
+                .thenReturn(true);
+
+        when(jwtUtil.extractEmail("valid-token"))
+                .thenReturn("different@gmail.com");
+
+        when(refreshTokenRepository.findByTokenHashForUpdate(
+                hashToken("valid-token")
+        )).thenReturn(Optional.of(session));
+
+        RuntimeException exception = assertThrows(
+                RuntimeException.class,
+                () -> userService.refreshAccessToken("valid-token")
+        );
+
+        assertEquals("Invalid refresh token", exception.getMessage());
+        assertFalse(session.isRevoked());
+
+        verify(refreshTokenRepository, never()).save(any());
+    }
+
     @Test
     void refreshWithOldTokenAfterRotationShouldFail() {
         User user = createUser();
 
-        user.setRefreshToken(hashToken("old-refresh-token"));
+        RefreshToken oldSession = createRefreshSession(
+                user, "old-refresh-token", false
+        );
 
         when(jwtUtil.isRefreshTokenValid("old-refresh-token"))
                 .thenReturn(true);
@@ -426,57 +655,229 @@ class UserServiceImplTest {
         when(jwtUtil.extractEmail("old-refresh-token"))
                 .thenReturn("kartik@gmail.com");
 
-        when(userRepository.findByEmailForUpdate("kartik@gmail.com"))
-                .thenReturn(Optional.of(user));
+        when(refreshTokenRepository.findByTokenHashForUpdate(
+                hashToken("old-refresh-token")
+        )).thenReturn(Optional.of(oldSession));
 
-        when(jwtUtil.generateToken("kartik@gmail.com", "ATTENDEE"))
-                .thenReturn("new-access-token");
+        stubTokenGeneration(
+                "kartik@gmail.com",
+                "new-access-token",
+                "new-refresh-token"
+        );
 
-        when(jwtUtil.generateRefreshToken("kartik@gmail.com"))
-                .thenReturn("new-refresh-token");
-
-        when(userRepository.save(user)).thenReturn(user);
-
-        // First refresh succeeds and rotates the token.
         userService.refreshAccessToken("old-refresh-token");
 
-        // Reusing the old token must fail.
+        assertTrue(oldSession.isRevoked());
+
         RuntimeException exception = assertThrows(
                 RuntimeException.class,
                 () -> userService.refreshAccessToken("old-refresh-token")
         );
 
         assertEquals(
-                "Refresh token mismatch or already used",
+                "Refresh token expired, revoked or already used",
                 exception.getMessage()
         );
 
-        verify(userRepository, times(2))
-                .findByEmailForUpdate("kartik@gmail.com");
-
-        verify(userRepository, times(1)).save(user);
+        verify(refreshTokenRepository, times(2))
+                .findByTokenHashForUpdate(hashToken("old-refresh-token"));
     }
 
-
     @Test
-    void refreshWhenUserDoesNotExist() {
+    void refreshWithUnverifiedUser() {
+        User user = createUser();
+        user.setVerified(false);
+
+        RefreshToken session = createRefreshSession(
+                user, "valid-token", false
+        );
+
         when(jwtUtil.isRefreshTokenValid("valid-token"))
                 .thenReturn(true);
 
         when(jwtUtil.extractEmail("valid-token"))
-                .thenReturn("unknown@gmail.com");
+                .thenReturn("kartik@gmail.com");
 
-        when(userRepository.findByEmailForUpdate("unknown@gmail.com"))
-                .thenReturn(Optional.empty());
+        when(refreshTokenRepository.findByTokenHashForUpdate(
+                hashToken("valid-token")
+        )).thenReturn(Optional.of(session));
 
         RuntimeException exception = assertThrows(
                 RuntimeException.class,
                 () -> userService.refreshAccessToken("valid-token")
         );
 
-        // Generic response avoids revealing whether an account exists.
-        assertEquals("Invalid refresh token", exception.getMessage());
+        assertEquals("Email is not verified", exception.getMessage());
+        assertFalse(session.isRevoked());
+
+        verify(refreshTokenRepository, never()).save(any());
     }
+
+    @Test
+    void refreshWithUserHavingNullRole() {
+        User user = createUser();
+        user.setRole(null);
+
+        RefreshToken session = createRefreshSession(
+                user, "valid-token", false
+        );
+
+        when(jwtUtil.isRefreshTokenValid("valid-token"))
+                .thenReturn(true);
+
+        when(jwtUtil.extractEmail("valid-token"))
+                .thenReturn("kartik@gmail.com");
+
+        when(refreshTokenRepository.findByTokenHashForUpdate(
+                hashToken("valid-token")
+        )).thenReturn(Optional.of(session));
+
+        RuntimeException exception = assertThrows(
+                RuntimeException.class,
+                () -> userService.refreshAccessToken("valid-token")
+        );
+
+        assertEquals("User role is not configured", exception.getMessage());
+        assertFalse(session.isRevoked());
+
+        verify(refreshTokenRepository, never()).save(any());
+    }
+
+    // ---------------------------------------------------------
+    // LOGOUT TESTS
+    // ---------------------------------------------------------
+
+    @Test
+    void logoutSuccessfully() {
+        User user = createUser();
+
+        RefreshToken session = createRefreshSession(
+                user, "device-refresh-token", false
+        );
+
+        when(jwtUtil.isRefreshTokenValid("device-refresh-token"))
+                .thenReturn(true);
+
+        when(refreshTokenRepository.findByTokenHashForUpdate(
+                hashToken("device-refresh-token")
+        )).thenReturn(Optional.of(session));
+
+        String response = userService.logout("device-refresh-token");
+
+        assertEquals("Logged out successfully", response);
+        assertTrue(session.isRevoked());
+
+        verify(refreshTokenRepository).save(session);
+    }
+
+    @Test
+    void logoutWithInvalidToken() {
+        when(jwtUtil.isRefreshTokenValid("invalid-token"))
+                .thenReturn(false);
+
+        RuntimeException exception = assertThrows(
+                RuntimeException.class,
+                () -> userService.logout("invalid-token")
+        );
+
+        assertEquals("Invalid refresh token", exception.getMessage());
+        verify(refreshTokenRepository, never()).save(any());
+    }
+
+    @Test
+    void logoutWithUnknownSessionReturnsSuccess() {
+        when(jwtUtil.isRefreshTokenValid("valid-token"))
+                .thenReturn(true);
+
+        when(refreshTokenRepository.findByTokenHashForUpdate(
+                hashToken("valid-token")
+        )).thenReturn(Optional.empty());
+
+        String response = userService.logout("valid-token");
+
+        assertEquals("Logged out successfully", response);
+        verify(refreshTokenRepository, never()).save(any());
+    }
+
+    @Test
+    void logoutAlreadyRevokedSession() {
+        User user = createUser();
+
+        RefreshToken session = createRefreshSession(
+                user, "already-revoked-token", true
+        );
+
+        when(jwtUtil.isRefreshTokenValid("already-revoked-token"))
+                .thenReturn(true);
+
+        when(refreshTokenRepository.findByTokenHashForUpdate(
+                hashToken("already-revoked-token")
+        )).thenReturn(Optional.of(session));
+
+        String response = userService.logout("already-revoked-token");
+
+        assertEquals("Logged out successfully", response);
+        assertTrue(session.isRevoked());
+
+        verify(refreshTokenRepository, never()).save(any());
+    }
+
+    @Test
+    void logoutAllSuccessfully() {
+        User user = createUser();
+
+        RefreshToken firstSession = createRefreshSession(
+                user, "device-one-token", false
+        );
+
+        RefreshToken secondSession = createRefreshSession(
+                user, "device-two-token", false
+        );
+
+        List<RefreshToken> sessions = List.of(
+                firstSession, secondSession
+        );
+
+        when(userRepository.findByEmail("kartik@gmail.com"))
+                .thenReturn(Optional.of(user));
+
+        when(refreshTokenRepository.findAllByUserId(1L))
+                .thenReturn(sessions);
+
+        when(refreshTokenRepository.saveAll(sessions))
+                .thenReturn(sessions);
+
+        String response = userService.logoutAll("kartik@gmail.com");
+
+        assertEquals(
+                "Logged out from all devices successfully",
+                response
+        );
+
+        assertTrue(firstSession.isRevoked());
+        assertTrue(secondSession.isRevoked());
+
+        verify(refreshTokenRepository).saveAll(sessions);
+    }
+
+    @Test
+    void logoutAllWhenUserDoesNotExist() {
+        when(userRepository.findByEmail("unknown@gmail.com"))
+                .thenReturn(Optional.empty());
+
+        RuntimeException exception = assertThrows(
+                RuntimeException.class,
+                () -> userService.logoutAll("unknown@gmail.com")
+        );
+
+        assertEquals("User not found", exception.getMessage());
+
+        verifyNoInteractions(refreshTokenRepository);
+    }
+
+    // ---------------------------------------------------------
+    // FORGOT PASSWORD TESTS
+    // ---------------------------------------------------------
 
     @Test
     void forgotPasswordForExistingUser() {
@@ -524,6 +925,10 @@ class UserServiceImplTest {
         verifyNoInteractions(emailService);
     }
 
+    // ---------------------------------------------------------
+    // RESET PASSWORD TESTS
+    // ---------------------------------------------------------
+
     @Test
     void resetPasswordSuccessfully() {
         User user = createUser();
@@ -543,14 +948,35 @@ class UserServiceImplTest {
 
         when(userRepository.save(user)).thenReturn(user);
 
+        RefreshToken firstSession = createRefreshSession(
+                user, "device-one-token", false
+        );
+
+        RefreshToken secondSession = createRefreshSession(
+                user, "device-two-token", false
+        );
+
+        List<RefreshToken> sessions = List.of(
+                firstSession, secondSession
+        );
+
+        when(refreshTokenRepository.findAllByUserId(1L))
+                .thenReturn(sessions);
+
+        when(refreshTokenRepository.saveAll(sessions))
+                .thenReturn(sessions);
+
         String response = userService.resetPassword(request);
 
         assertEquals("Password reset successful", response);
         assertEquals("new-encoded-password", user.getPassword());
-        assertNull(user.getRefreshToken());
+
+        assertTrue(firstSession.isRevoked());
+        assertTrue(secondSession.isRevoked());
 
         verify(passwordResetService).consumeToken("reset-token");
         verify(userRepository).save(user);
+        verify(refreshTokenRepository).saveAll(sessions);
     }
 
     @Test
@@ -573,6 +999,7 @@ class UserServiceImplTest {
         );
 
         verify(userRepository, never()).save(any());
+        verifyNoInteractions(refreshTokenRepository);
     }
 
     @Test
@@ -598,7 +1025,12 @@ class UserServiceImplTest {
         );
 
         verify(userRepository, never()).save(any());
+        verifyNoInteractions(refreshTokenRepository);
     }
+
+    // ---------------------------------------------------------
+    // PROFILE TESTS
+    // ---------------------------------------------------------
 
     @Test
     void getMyProfileSuccessfully() {
@@ -680,30 +1112,6 @@ class UserServiceImplTest {
         assertEquals("Kartik", response.getName());
         assertEquals("kartik@gmail.com", response.getEmail());
         assertEquals("ATTENDEE", response.getRole());
-    }
-    @Test
-    void refreshWithUnverifiedUser() {
-        User user = createUser();
-        user.setVerified(false);
-        user.setRefreshToken(hashToken("valid-token"));
-
-        when(jwtUtil.isRefreshTokenValid("valid-token"))
-                .thenReturn(true);
-
-        when(jwtUtil.extractEmail("valid-token"))
-                .thenReturn("kartik@gmail.com");
-
-        when(userRepository.findByEmailForUpdate("kartik@gmail.com"))
-                .thenReturn(Optional.of(user));
-
-        RuntimeException exception = assertThrows(
-                RuntimeException.class,
-                () -> userService.refreshAccessToken("valid-token")
-        );
-
-        assertEquals("Email is not verified", exception.getMessage());
-
-        verify(userRepository, never()).save(any());
     }
 
     @Test

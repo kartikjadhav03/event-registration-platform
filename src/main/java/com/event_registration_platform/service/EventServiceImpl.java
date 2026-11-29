@@ -23,6 +23,13 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class EventServiceImpl implements EventService {
 
+    private static final List<EventStatus> PUBLIC_EVENT_STATUSES =
+            List.of(
+                    EventStatus.PUBLISHED,
+                    EventStatus.ONGOING,
+                    EventStatus.COMPLETED
+            );
+
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
 
@@ -40,6 +47,7 @@ public class EventServiceImpl implements EventService {
 
         Event event = new Event();
         event.setOrganiser(organiser);
+
         apply(event, request);
 
         return toResponse(eventRepository.save(event));
@@ -47,11 +55,10 @@ public class EventServiceImpl implements EventService {
 
     @Override
     public EventResponse getEvent(Long id) {
-        Event event = findEvent(id);
-
-        if (event.getStatus() != EventStatus.PUBLISHED) {
-            throw new RuntimeException("Published event not found");
-        }
+        Event event = eventRepository
+                .findByIdAndDeletedFalseAndStatusIn(id, PUBLIC_EVENT_STATUSES)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Published event not found"));
 
         return toResponse(event);
     }
@@ -59,7 +66,7 @@ public class EventServiceImpl implements EventService {
     @Override
     public Page<EventResponse> getPublishedEvents(Pageable pageable) {
         return eventRepository
-                .findByDeletedFalseAndStatus(EventStatus.PUBLISHED, pageable)
+                .findByDeletedFalseAndStatusIn(PUBLIC_EVENT_STATUSES, pageable)
                 .map(this::toResponse);
     }
 
@@ -139,7 +146,9 @@ public class EventServiceImpl implements EventService {
     @Transactional
     public void deleteEvent(Long id, String organiserEmail) {
         Event event = findOwnedEvent(id, organiserEmail);
+
         event.setDeleted(true);
+
         eventRepository.save(event);
     }
 
@@ -147,6 +156,7 @@ public class EventServiceImpl implements EventService {
     @Transactional
     public EventResponse toggleFeatured(Long id) {
         Event event = findEvent(id);
+
         event.setFeatured(!event.isFeatured());
 
         return toResponse(eventRepository.save(event));
@@ -176,10 +186,18 @@ public class EventServiceImpl implements EventService {
     }
 
     private void apply(Event event, EventRequest request) {
+
+        if (request.getEndDateTime() == null ||
+                !request.getEndDateTime().isAfter(request.getEventDate())) {
+            throw new IllegalArgumentException(
+                    "Event end date and time must be after event start date and time");
+        }
+
         event.setTitle(request.getTitle());
         event.setDescription(request.getDescription());
         event.setVenue(request.getVenue());
         event.setEventDate(request.getEventDate());
+        event.setEndDateTime(request.getEndDateTime());
         event.setMaxCapacity(request.getMaxCapacity());
         event.setPrice(request.getPrice());
     }
@@ -191,6 +209,7 @@ public class EventServiceImpl implements EventService {
                 event.getDescription(),
                 event.getVenue(),
                 event.getEventDate(),
+                event.getEndDateTime(),
                 event.getMaxCapacity(),
                 event.getPrice(),
                 event.getStatus().name(),

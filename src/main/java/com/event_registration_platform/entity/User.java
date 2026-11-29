@@ -1,3 +1,4 @@
+
 package com.event_registration_platform.entity;
 
 import jakarta.persistence.*;
@@ -50,10 +51,6 @@ public class User {
     private String verificationToken;
 
     private LocalDateTime verificationTokenExpiry;
-
-    // Stores SHA-256 hash of the refresh token, not the raw token.
-    @Column(length = 64)
-    private String refreshToken;
 
     @PrePersist
     public void onCreate() {

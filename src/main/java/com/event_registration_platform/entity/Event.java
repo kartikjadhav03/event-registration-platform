@@ -35,6 +35,9 @@ public class Event {
     @Column(nullable = false)
     private LocalDateTime eventDate;
 
+    @Column(name = "end_date_time")
+    private LocalDateTime endDateTime;
+
     @Column(nullable = false)
     private int maxCapacity;
 

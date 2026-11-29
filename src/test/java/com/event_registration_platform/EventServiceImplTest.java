@@ -34,6 +34,13 @@ class EventServiceImplTest {
     private final Long eventId = 4L;
     private final String organiserEmail = "organiser@test.com";
 
+    private static final List<EventStatus> PUBLIC_EVENT_STATUSES =
+            List.of(
+                    EventStatus.PUBLISHED,
+                    EventStatus.ONGOING,
+                    EventStatus.COMPLETED
+            );
+
     @BeforeEach
     void setUp() {
         eventRepository = mock(EventRepository.class);
@@ -62,6 +69,7 @@ class EventServiceImplTest {
         event.setDescription("Spring Boot workshop");
         event.setVenue("Pune");
         event.setEventDate(LocalDateTime.now().plusDays(10));
+        event.setEndDateTime(LocalDateTime.now().plusDays(10).plusHours(2));
         event.setMaxCapacity(50);
         event.setPrice(new BigDecimal("499.00"));
         event.setStatus(EventStatus.DRAFT);
@@ -76,12 +84,11 @@ class EventServiceImplTest {
         request.setDescription("Updated description");
         request.setVenue("Mumbai");
         request.setEventDate(LocalDateTime.now().plusDays(15));
+        request.setEndDateTime(LocalDateTime.now().plusDays(15).plusHours(2));
         request.setMaxCapacity(100);
         request.setPrice(new BigDecimal("599.00"));
         return request;
     }
-
-
 
     @Test
     void shouldCreateEventSuccessfully() {
@@ -105,11 +112,10 @@ class EventServiceImplTest {
         assertEquals("Updated Java Workshop", response.getTitle());
         assertEquals("Mumbai", response.getVenue());
         assertEquals("Test Organiser", response.getOrganiserName());
+        assertEquals(request.getEndDateTime(), response.getEndDateTime());
 
         verify(eventRepository).save(any(Event.class));
     }
-
-
 
     @Test
     void shouldRejectCreationWhenOrganiserDoesNotExist() {
@@ -126,32 +132,63 @@ class EventServiceImplTest {
         verify(eventRepository, never()).save(any(Event.class));
     }
 
-
-
     @Test
     void shouldGetPublishedEventSuccessfully() {
         User organiser = createOrganiser();
         Event event = createEvent(organiser);
         event.setStatus(EventStatus.PUBLISHED);
 
-        when(eventRepository.findByIdAndDeletedFalse(eventId))
-                .thenReturn(Optional.of(event));
+        when(eventRepository.findByIdAndDeletedFalseAndStatusIn(
+                eventId, PUBLIC_EVENT_STATUSES
+        )).thenReturn(Optional.of(event));
 
         EventResponse response = eventService.getEvent(eventId);
 
         assertEquals(eventId, response.getId());
         assertEquals("Java Backend Workshop", response.getTitle());
         assertEquals("PUBLISHED", response.getStatus());
+        assertEquals(event.getEndDateTime(), response.getEndDateTime());
+
+        verify(eventRepository).findByIdAndDeletedFalseAndStatusIn(
+                eventId, PUBLIC_EVENT_STATUSES
+        );
     }
 
+    @Test
+    void shouldGetOngoingEventSuccessfully() {
+        User organiser = createOrganiser();
+        Event event = createEvent(organiser);
+        event.setStatus(EventStatus.ONGOING);
 
+        when(eventRepository.findByIdAndDeletedFalseAndStatusIn(
+                eventId, PUBLIC_EVENT_STATUSES
+        )).thenReturn(Optional.of(event));
+
+        EventResponse response = eventService.getEvent(eventId);
+
+        assertEquals(EventStatus.ONGOING.name(), response.getStatus());
+    }
+
+    @Test
+    void shouldGetCompletedEventSuccessfully() {
+        User organiser = createOrganiser();
+        Event event = createEvent(organiser);
+        event.setStatus(EventStatus.COMPLETED);
+
+        when(eventRepository.findByIdAndDeletedFalseAndStatusIn(
+                eventId, PUBLIC_EVENT_STATUSES
+        )).thenReturn(Optional.of(event));
+
+        EventResponse response = eventService.getEvent(eventId);
+
+        assertEquals(EventStatus.COMPLETED.name(), response.getStatus());
+    }
 
     @Test
     void shouldRejectGettingDraftEvent() {
-        Event event = createEvent(createOrganiser());
-
-        when(eventRepository.findByIdAndDeletedFalse(eventId))
-                .thenReturn(Optional.of(event));
+        when(eventRepository.findByIdAndDeletedFalseAndStatusIn(
+                eventId, PUBLIC_EVENT_STATUSES
+        )).thenReturn(Optional.empty());
 
         RuntimeException exception = assertThrows(
                 RuntimeException.class,
@@ -160,8 +197,6 @@ class EventServiceImplTest {
 
         assertEquals("Published event not found", exception.getMessage());
     }
-
-
 
     @Test
     void shouldGetAllPublishedEvents() {
@@ -173,32 +208,50 @@ class EventServiceImplTest {
         Event event2 = createEvent(organiser);
         event2.setId(5L);
         event2.setTitle("Spring Boot Seminar");
-        event2.setStatus(EventStatus.PUBLISHED);
+        event2.setStatus(EventStatus.ONGOING);
+
+        Event event3 = createEvent(organiser);
+        event3.setId(6L);
+        event3.setTitle("Java Conference");
+        event3.setStatus(EventStatus.COMPLETED);
 
         Pageable pageable = PageRequest.of(0, 10);
 
         Page<Event> eventPage = new PageImpl<>(
-                List.of(event1, event2),
+                List.of(event1, event2, event3),
                 pageable,
-                2
+                3
         );
 
-        when(eventRepository.findByDeletedFalseAndStatus(
-                EventStatus.PUBLISHED, pageable
+        when(eventRepository.findByDeletedFalseAndStatusIn(
+                PUBLIC_EVENT_STATUSES, pageable
         )).thenReturn(eventPage);
 
         Page<EventResponse> responses =
                 eventService.getPublishedEvents(pageable);
 
-        assertEquals(2, responses.getTotalElements());
+        assertEquals(3, responses.getTotalElements());
         assertEquals(1, responses.getTotalPages());
-        assertEquals("Java Backend Workshop",
-                responses.getContent().get(0).getTitle());
-        assertEquals("Spring Boot Seminar",
-                responses.getContent().get(1).getTitle());
+
+        assertEquals(
+                "Java Backend Workshop",
+                responses.getContent().get(0).getTitle()
+        );
+
+        assertEquals(
+                EventStatus.ONGOING.name(),
+                responses.getContent().get(1).getStatus()
+        );
+
+        assertEquals(
+                EventStatus.COMPLETED.name(),
+                responses.getContent().get(2).getStatus()
+        );
+
+        verify(eventRepository).findByDeletedFalseAndStatusIn(
+                PUBLIC_EVENT_STATUSES, pageable
+        );
     }
-
-
 
     @Test
     void shouldGetOrganiserEvents() {
@@ -217,8 +270,6 @@ class EventServiceImplTest {
         assertEquals(1, responses.size());
         assertEquals(eventId, responses.get(0).getId());
     }
-
-
 
     @Test
     void shouldUpdateDraftEventSuccessfully() {
@@ -241,9 +292,8 @@ class EventServiceImplTest {
         assertEquals("Mumbai", response.getVenue());
         assertEquals(100, response.getMaxCapacity());
         assertEquals(new BigDecimal("599.00"), response.getPrice());
+        assertEquals(request.getEndDateTime(), response.getEndDateTime());
     }
-
-
 
     @Test
     void shouldRejectUpdatingPublishedEvent() {
@@ -269,8 +319,6 @@ class EventServiceImplTest {
         verify(eventRepository, never()).save(event);
     }
 
-
-
     @Test
     void shouldPublishDraftEvent() {
         User organiser = createOrganiser();
@@ -290,8 +338,6 @@ class EventServiceImplTest {
         assertEquals(EventStatus.PUBLISHED.name(), response.getStatus());
         verify(eventRepository).save(event);
     }
-
-
 
     @Test
     void shouldRejectPublishingAlreadyPublishedEvent() {
@@ -313,8 +359,6 @@ class EventServiceImplTest {
         assertEquals("Only DRAFT events can be published", exception.getMessage());
     }
 
-
-
     @Test
     void shouldUnpublishPublishedEvent() {
         User organiser = createOrganiser();
@@ -335,8 +379,6 @@ class EventServiceImplTest {
         assertEquals(EventStatus.DRAFT.name(), response.getStatus());
     }
 
-
-
     @Test
     void shouldCancelEventSuccessfully() {
         User organiser = createOrganiser();
@@ -355,8 +397,6 @@ class EventServiceImplTest {
 
         assertEquals(EventStatus.CANCELLED.name(), response.getStatus());
     }
-
-
 
     @Test
     void shouldRejectCancellingCompletedEvent() {
@@ -381,8 +421,6 @@ class EventServiceImplTest {
         );
     }
 
-
-
     @Test
     void shouldRejectCancellingAlreadyCancelledEvent() {
         User organiser = createOrganiser();
@@ -400,8 +438,6 @@ class EventServiceImplTest {
                 () -> eventService.cancelEvent(eventId, organiserEmail)
         );
     }
-
-
 
     @Test
     void shouldSoftDeleteEvent() {
@@ -422,8 +458,6 @@ class EventServiceImplTest {
         verify(eventRepository).save(event);
     }
 
-
-
     @Test
     void shouldEnableFeaturedEvent() {
         Event event = createEvent(createOrganiser());
@@ -437,8 +471,6 @@ class EventServiceImplTest {
 
         assertTrue(response.isFeatured());
     }
-
-
 
     @Test
     void shouldDisableFeaturedEvent() {
@@ -455,11 +487,10 @@ class EventServiceImplTest {
         assertFalse(response.isFeatured());
     }
 
-
-
     @Test
     void shouldRejectModificationByNonOwner() {
         User organiser = createOrganiser();
+
         User anotherUser = new User();
         anotherUser.setId(2L);
         anotherUser.setEmail("another@test.com");
@@ -482,8 +513,6 @@ class EventServiceImplTest {
 
         verify(eventRepository, never()).save(event);
     }
-
-
 
     @Test
     void shouldAllowAdminToModifyAnotherOrganisersEvent() {
@@ -512,22 +541,19 @@ class EventServiceImplTest {
         verify(eventRepository).save(event);
     }
 
-
-
     @Test
     void shouldRejectWhenEventDoesNotExist() {
-        when(eventRepository.findByIdAndDeletedFalse(eventId))
-                .thenReturn(Optional.empty());
+        when(eventRepository.findByIdAndDeletedFalseAndStatusIn(
+                eventId, PUBLIC_EVENT_STATUSES
+        )).thenReturn(Optional.empty());
 
         RuntimeException exception = assertThrows(
                 RuntimeException.class,
                 () -> eventService.getEvent(eventId)
         );
 
-        assertEquals("Event not found", exception.getMessage());
+        assertEquals("Published event not found", exception.getMessage());
     }
-
-
 
     @Test
     void shouldRejectGettingMyEventsWhenUserDoesNotExist() {

@@ -1,6 +1,8 @@
+
 package com.event_registration_platform.dto;
 
 import jakarta.validation.constraints.*;
+
 import lombok.*;
 
 import java.math.BigDecimal;
@@ -26,6 +28,10 @@ public class EventRequest {
     @NotNull(message = "Event date is required")
     @Future(message = "Event date must be in the future")
     private LocalDateTime eventDate;
+
+    @NotNull(message = "Event end date and time is required")
+    @Future(message = "Event end date and time must be in the future")
+    private LocalDateTime endDateTime;
 
     @NotNull(message = "Capacity is required")
     @Min(value = 1, message = "Capacity must be at least 1")

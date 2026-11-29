@@ -1,3 +1,4 @@
+
 package com.event_registration_platform.dto;
 
 import lombok.*;
@@ -20,6 +21,8 @@ public class EventResponse {
     private String venue;
 
     private LocalDateTime eventDate;
+
+    private LocalDateTime endDateTime;
 
     private int maxCapacity;
 
