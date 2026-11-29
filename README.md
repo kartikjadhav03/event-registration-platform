@@ -1,53 +1,44 @@
 # Event Registration Platform
 
-A backend REST API built with **Java 21 and Spring Boot** that allows users to discover events, organise events, and register for events. It includes JWT-based authentication, role-based authorization, email verification, password reset, and event registration management.
+A backend REST API built with Java and Spring Boot for managing events and handling event registrations. The platform supports role-based access, secure authentication, event lifecycle management, and concurrent registration handling.
 
 ## Features
 
 ### Authentication and Security
-
-- User registration with input validation
-- Email verification
+- User registration with email verification
 - JWT-based authentication
-- Access and refresh token management
+- Access and refresh token mechanism
 - Refresh token rotation
 - Secure password hashing using BCrypt
 - Forgot password and reset password functionality
 - Role-based authorization
-- Stateless Spring Security configuration
 
 ### User Management
-
-- View authenticated user profile
-- Update user profile
-- Admin user listing with pagination
+- Retrieve and update user profile
+- Admin-only paginated user listing
 - Role-based access control
 
 ### Event Management
-
 - Create, update, and delete events
 - Publish and unpublish events
 - Cancel events
 - Event lifecycle management
-- Event ownership validation
-- Admin override permissions
-- Event listing with pagination and sorting
 - Featured events
+- Event listing with pagination and sorting
+- Organiser ownership validation
+- Admin override permissions
 - Soft deletion
 
 ### Event Registration
-
 - Register for published events
 - Cancel registrations
-- Event capacity management
-- Duplicate registration prevention
-- Concurrent registration handling
-- Registration status management
+- Prevent duplicate registrations
+- Event capacity validation
+- Concurrent registration handling using database locking
 
-### API Documentation
-
-- Swagger UI integration
-- OpenAPI documentation
+### Background Processing
+- Scheduled event status updates
+- Automatic event lifecycle management
 
 ## Tech Stack
 
@@ -55,138 +46,177 @@ A backend REST API built with **Java 21 and Spring Boot** that allows users to d
 |---|---|
 | Java 21 | Programming language |
 | Spring Boot 4.1.1 | Backend framework |
-| Spring Web MVC | REST API development |
+| Spring Web MVC | REST APIs |
 | Spring Security | Authentication and authorization |
 | Spring Data JPA | Database operations |
 | Hibernate | ORM |
-| MySQL | Relational database |
-| Redis | Token management |
+| MySQL 8.4 | Relational database |
+| Redis 7 | Token-related operations |
 | JWT | Token-based authentication |
 | BCrypt | Password hashing |
-| Spring Mail | Email functionality |
-| Bean Validation | Request validation |
+| Spring Mail | Email verification |
+| Jakarta Validation | Request validation |
 | Lombok | Boilerplate reduction |
 | Springdoc OpenAPI | API documentation |
 | JUnit 5 | Unit and integration testing |
-| Mockito | Mocking dependencies |
+| Mockito | Mock-based testing |
 | H2 | Test database |
-| Maven | Build and dependency management |
+| Testcontainers | Integration testing |
+| Maven | Build management |
 | Docker | Containerization |
+| GitHub Actions | CI workflow |
 
 ## User Roles
 
-The application supports three roles:
-
-- **ADMIN** – Manages users and has administrative access to events.
-- **ORGANISER** – Creates and manages owned events.
-- **ATTENDEE** – Browses published events and registers for them.
+| Role | Permissions |
+|---|---|
+| ADMIN | Manage users and access administrative event operations |
+| ORGANISER | Create and manage owned events |
+| ATTENDEE | Browse events and manage registrations |
 
 ## Project Structure
 
 ```text
-src
-├── main
-│   ├── java/com/event_registration_platform
-│   │   ├── config
-│   │   ├── controller
-│   │   ├── dto
-│   │   ├── entity
-│   │   ├── exception
-│   │   ├── repository
-│   │   ├── service
-│   │   └── util
-│   └── resources
-│       └── application.properties
-└── test
-    └── java/com/event_registration_platform
+src/main/java/com/event_registration_platform/
+├── config/
+├── controller/
+├── dto/
+├── entity/
+├── exception/
+├── repository/
+├── scheduler/
+├── security/
+├── service/
+└── util/
+
+src/test/java/
+└── com/event_registration_platform/
 ```
 
 ## Prerequisites
 
-Install the following before running the application:
+For running locally:
+- Java 21
+- MySQL 8.4
+- Redis 7
+- Maven (or use the included Maven Wrapper)
 
-- Java 21 or later
-- MySQL
-- Redis (required for Redis-backed functionality)
-- Git
+For Docker:
+- Docker Desktop or Docker Engine
+- Docker Compose
 
-## Getting Started
+## Environment Variables
+
+The application uses environment variables for configuration.
+
+| Variable | Description |
+|---|---|
+| DB_PASSWORD | MySQL root password |
+| JWT_SECRET | Secret used for JWT signing |
+| MAIL_USERNAME | Email account username |
+| MAIL_PASSWORD | Email account password |
+
+Do not commit your actual `.env` file or production credentials.
+
+## Running Locally
 
 ### 1. Clone the repository
 
 ```bash
 git clone https://github.com/kartikjadhav03/event-registration-platform.git
-
 cd event-registration-platform
 ```
 
-### 2. Create the MySQL database
-
-Open MySQL and execute:
+### 2. Create the database
 
 ```sql
 CREATE DATABASE event_registration_db;
 ```
 
-The application uses the following database configuration:
-
-```text
-Database: event_registration_db
-Host: localhost
-Port: 3306
-Username: root
-```
-
 ### 3. Configure environment variables
 
-The application reads database, email, and JWT credentials from environment variables.
-
-Set the following variables in your terminal:
-
-```bash
-export DB_PASSWORD='your_mysql_password'
-export MAIL_USERNAME='your_email@gmail.com'
-export MAIL_PASSWORD='your_email_app_password'
-export JWT_SECRET='your_generated_secret'
-```
-
-Generate a strong JWT secret, for example:
-
-```bash
-openssl rand -base64 32
-```
-
-Use the generated value as `JWT_SECRET`.
-
-**Important:** Never commit actual passwords, email app passwords, JWT secrets, or other credentials to GitHub.
-
-Email configuration is required for email verification and password reset functionality.
+Configure the required environment variables before starting the application.
 
 ### 4. Run the application
-
-On macOS/Linux:
 
 ```bash
 ./mvnw spring-boot:run
 ```
 
-On Windows:
-
-```bash
-mvnw.cmd spring-boot:run
-```
-
-The application runs at:
+The application runs on:
 
 ```text
 http://localhost:8080
 ```
 
-### 5. Run automated tests
+## Running with Docker Compose
+
+The project includes a multi-stage Dockerfile and Docker Compose configuration for the application, MySQL, and Redis.
+
+### 1. Configure environment variables
+
+Copy the example environment file:
 
 ```bash
-./mvnw clean test
+cp .env.example .env
 ```
+
+Set the required values in `.env`:
+
+```env
+DB_PASSWORD=your_mysql_password
+JWT_SECRET=your_jwt_secret
+MAIL_USERNAME=
+MAIL_PASSWORD=
+```
+
+Use a strong, properly configured JWT secret. Keep `.env` private.
+
+### 2. Build and start containers
+
+```bash
+docker compose up --build -d
+```
+
+### 3. Check running containers
+
+```bash
+docker compose ps
+```
+
+### 4. View application logs
+
+```bash
+docker compose logs -f app
+```
+
+### 5. Access the application
+
+The Compose configuration maps host port `8081` to application port `8080`.
+
+```text
+http://localhost:8081
+```
+
+Swagger UI:
+
+```text
+http://localhost:8081/swagger-ui/index.html
+```
+
+### 6. Stop containers
+
+```bash
+docker compose down
+```
+
+To also remove the MySQL data volume:
+
+```bash
+docker compose down -v
+```
+
+**Warning:** The `-v` option deletes the persisted MySQL volume and its data.
 
 ## API Endpoints
 
@@ -207,7 +237,7 @@ http://localhost:8080
 |---|---|---|
 | GET | `/me` | Get current user profile |
 | PUT | `/me` | Update current user profile |
-| GET | `/` | Get users with pagination (Admin) |
+| GET | `/` | Get paginated users (ADMIN) |
 
 ### Event Management — `/api/events`
 
@@ -216,12 +246,12 @@ http://localhost:8080
 | GET | `/` | Get published events |
 | GET | `/{id}` | Get event details |
 | GET | `/my` | Get organiser's events |
-| POST | `/` | Create an event |
-| PUT | `/{id}` | Update an event |
-| DELETE | `/{id}` | Delete an event |
-| PATCH | `/{id}/publish` | Publish an event |
-| PATCH | `/{id}/unpublish` | Unpublish an event |
-| PATCH | `/{id}/cancel` | Cancel an event |
+| POST | `/` | Create event |
+| PUT | `/{id}` | Update event |
+| DELETE | `/{id}` | Delete event |
+| PATCH | `/{id}/publish` | Publish event |
+| PATCH | `/{id}/unpublish` | Unpublish event |
+| PATCH | `/{id}/cancel` | Cancel event |
 
 ### Event Registration — `/api/events`
 
@@ -234,99 +264,88 @@ http://localhost:8080
 
 The application uses JWT-based authentication.
 
-- Users authenticate using their email and password.
-- Successful login returns access and refresh tokens.
+- Users authenticate using their credentials.
+- The application issues access and refresh tokens.
 - Protected endpoints require a valid access token.
-- Refresh tokens are stored securely using SHA-256 hashing.
+- Refresh tokens are stored as SHA-256 hashes.
 - Refresh token rotation is implemented.
-- Role-based authorization restricts access to protected operations.
+- Passwords are stored using BCrypt hashing.
+- Access to endpoints is controlled through user roles.
 
-Include the access token in the request header:
+For protected endpoints, include the access token:
 
-```text
-Authorization: Bearer <access_token>
+```http
+Authorization: Bearer YOUR_ACCESS_TOKEN
 ```
 
-## Swagger API Documentation
+## API Documentation
 
-After starting the application, access Swagger UI at:
+Swagger UI is available at:
 
 ```text
 http://localhost:8080/swagger-ui/index.html
 ```
 
-OpenAPI JSON documentation:
+OpenAPI specification:
 
 ```text
 http://localhost:8080/v3/api-docs
 ```
 
-## Configuration
-
-The main configuration file is:
-
-```text
-src/main/resources/application.properties
-```
-
-Sensitive values are externalized through environment variables:
-
-| Environment Variable | Purpose |
-|---|---|
-| `DB_PASSWORD` | MySQL password |
-| `MAIL_USERNAME` | Email account |
-| `MAIL_PASSWORD` | Email app password |
-| `JWT_SECRET` | JWT signing secret |
+When running through Docker Compose, use port `8081` instead.
 
 ## Testing
 
-The project includes automated tests for:
+The project includes unit and integration tests using JUnit 5, Mockito, H2, and Testcontainers.
 
-- Application context startup
-- User service operations
-- JWT authentication filter
-- JWT utility operations
-- Event service operations
-- Event registration service operations
-- Password reset functionality
-- Security authorization
-- Concurrent event registration
+Test coverage includes:
+- Authentication and authorization
+- User management
+- Event management
+- Registration functionality
+- Concurrent registration handling
+- Scheduled event status updates
+- Service and repository behaviour
 
-Run all tests using:
+Run tests:
 
 ```bash
 ./mvnw clean test
 ```
 
-Latest verified test result:
+Latest local test result:
 
 ```text
-Tests run: 77
+Tests run: 97
 Failures: 0
 Errors: 0
 Skipped: 0
+
 BUILD SUCCESS
 ```
 
-## Docker
+## Continuous Integration
 
-- Multi-stage Dockerfile using Java 21
-- Maven-based application build
-- Lightweight Java 21 JRE runtime image
-- `.dockerignore` to exclude unnecessary build files
-- Docker container startup and MySQL database connectivity verified
-- Docker Compose setup with MySQL 8.4 and Redis 7; application OpenAPI endpoint verified with HTTP 200
-- GitHub Actions CI configured to run Maven clean verify on pushes and pull requests
+GitHub Actions is configured to run on pushes and pull requests.
 
-Build the Docker image:
+The workflow:
+- Uses Ubuntu runners
+- Sets up Java 21 (Temurin)
+- Starts a MySQL 8.4 service
+- Uses Maven dependency caching
+- Runs `./mvnw clean verify`
 
-```bash
-docker build -t event-registration-platform .
+The workflow configuration is available in:
+
+```text
+.github/workflows/
 ```
 
 ## Future Improvements
 
-- Production-specific configuration and deployment
+- Production deployment
+- Additional monitoring and observability
+- Further performance optimization
 
 ## Author
 
@@ -334,6 +353,4 @@ docker build -t event-registration-platform .
 
 GitHub: https://github.com/kartikjadhav03
 
-LinkedIn: https://www.linkedin.com/in/kartik-jadhav-22a0b2246/
-
-Java Backend Developer | Java | Spring Boot | REST APIs | MySQL
+LinkedIn: Add your LinkedIn profile link here
